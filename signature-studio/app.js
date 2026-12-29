@@ -1,9 +1,11 @@
 const DEFAULTS = {mode:'generate',layout:'classic',color:'#4154c9',fullName:'Avery Morgan',jobTitle:'Product Designer',company:'Northstar Studio',email:'avery@northstar.studio',phone:'+1 (555) 014-2080',website:'northstar.studio',linkedin:'',pastedHtml:'',image:null};
 const FIELD_IDS = ['fullName','jobTitle','company','email','phone','website','linkedin'];
+const PASTE_LABELS = {fullName:'Name',jobTitle:'Job title',company:'Company',email:'Email',phone:'Phone',website:'Website',linkedin:'LinkedIn'};
 const UPLOAD_ENDPOINT = window.SIGNATURE_STUDIO_UPLOAD_API_URL !== undefined ? window.SIGNATURE_STUDIO_UPLOAD_API_URL : (['localhost','127.0.0.1'].includes(location.hostname)?'/api/upload':'');
 const MAX_UPLOAD_BYTES = window.SIGNATURE_STUDIO_MAX_UPLOAD_BYTES || 5*1024*1024;
 let state = {...DEFAULTS};
 let toastTimer;
+let selectedPasteRange = null;
 
 function el(id){return document.getElementById(id)}
 function escapeHtml(value){return String(value ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -13,7 +15,7 @@ function save(){try{localStorage.setItem('signature-studio-state-v1',JSON.string
 function notify(message){const toast=el('toast');toast.textContent=message;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),3000)}
 function setPasteStatus(message,tone=''){const status=el('pasteStatus');status.textContent=message;status.className='paste-status'+(tone?' '+tone:'')}
 
-function sanitizeHtml(html){
+function sanitizeHtml(html, keepMarkers=false){
   const source=new DOMParser().parseFromString(html,'text/html').body;
   const allowed=new Set(['B','STRONG','I','EM','U','S','SPAN','DIV','P','BR','A','IMG','TABLE','TBODY','THEAD','TFOOT','TR','TD','TH','UL','OL','LI','SMALL','SUP','SUB','FONT']);
   const discard=new Set(['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','SVG','FORM','INPUT','BUTTON','META','LINK']);
@@ -23,6 +25,7 @@ function sanitizeHtml(html){
     if(node.nodeType!==Node.ELEMENT_NODE || discard.has(node.tagName))return document.createDocumentFragment();
     const output=allowed.has(node.tagName)?document.createElement(node.tagName==='FONT'?'span':node.tagName.toLowerCase()):document.createDocumentFragment();
     if(output.nodeType===Node.ELEMENT_NODE){
+      if(keepMarkers&&node.tagName==='SPAN'&&FIELD_IDS.includes(node.getAttribute('data-edit-field')))output.setAttribute('data-edit-field',node.getAttribute('data-edit-field'));
       if(node.tagName==='A'){const href=safeExistingUrl(node.getAttribute('href'));if(href){output.setAttribute('href',href);output.setAttribute('target','_blank');output.setAttribute('rel','noopener noreferrer')}}
       if(node.tagName==='IMG'){const src=safeExistingUrl(node.getAttribute('src'));if(!src.startsWith('http'))return document.createDocumentFragment();output.setAttribute('src',src);output.setAttribute('alt',node.getAttribute('alt')||'Signature image');for(const dimension of ['width','height']){const value=parseInt(node.getAttribute(dimension),10);if(value>0&&value<=600)output.setAttribute(dimension,String(value))}}
       if(node.tagName==='FONT'){const color=node.getAttribute('color');if(color&&CSS.supports('color',color))output.style.color=color;const face=node.getAttribute('face');if(face&&/^[\w\s,'"-]{1,80}$/.test(face))output.style.fontFamily=face;const sizes=[0,10,13,16,18,24,32,48];const size=parseInt(node.getAttribute('size'),10);if(size>=1&&size<=7)output.style.fontSize=sizes[size]+'px'}
@@ -34,6 +37,92 @@ function sanitizeHtml(html){
     return output;
   }
   const container=document.createElement('div');for(const child of source.childNodes)container.appendChild(clean(child));return container.innerHTML;
+}
+
+function editableTextNodes(root){
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  const nodes=[];let node;
+  while((node=walker.nextNode()))if(node.textContent.trim()&&!node.parentElement.closest('[data-edit-field]'))nodes.push(node);
+  return nodes;
+}
+function markText(node,start,end,field){
+  if(!node||start<0||end<=start||end>node.textContent.length)return false;
+  node.splitText(end);
+  const match=node.splitText(start);
+  const marker=document.createElement('span');marker.setAttribute('data-edit-field',field);
+  match.parentNode.replaceChild(marker,match);marker.appendChild(match);
+  return true;
+}
+function marked(field){return el('pasteEditor').querySelector(`[data-edit-field="${field}"]`)}
+function markPattern(field,pattern,predicate=()=>true){
+  if(marked(field))return false;
+  for(const node of editableTextNodes(el('pasteEditor'))){const match=pattern.exec(node.textContent);if(match&&predicate(match[0],node))return markText(node,match.index,match.index+match[0].length,field)}
+  return false;
+}
+function autoDetectDetails(){
+  const editor=el('pasteEditor');if(!editor.textContent.trim())return;
+  markPattern('email',/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+  markPattern('phone',/(?:\+?\d[\d().\s-]{5,}\d)/,value=>{const count=value.replace(/\D/g,'').length;return count>=7&&count<=17});
+  if(!marked('fullName')){
+    const candidates=editableTextNodes(editor).slice(0,24).map((node,index)=>{
+      const value=node.textContent.trim().replace(/\s+/g,' ');
+      if(!/^[\p{L}][\p{L}'’.-]*(?:\s+[\p{L}][\p{L}'’.-]*){1,3}$/u.test(value)||/^(best regards|kind regards|thank you|thanks|contact us|phone number|email address)$/i.test(value))return null;
+      const parent=node.parentElement;const bold=!!parent.closest('b,strong')||/bold|[6-9]00/.test(parent.closest('[style*="font-weight"]')?.style.fontWeight||'');
+      const size=parseFloat(parent.closest('[style*="font-size"]')?.style.fontSize||'0');
+      return {node,value,score:(bold?4:0)+(size>=14?2:0)-index*.2};
+    }).filter(Boolean).sort((a,b)=>b.score-a.score);
+    if(candidates[0]){const {node,value}=candidates[0];const start=node.textContent.indexOf(value);markText(node,start,start+value.length,'fullName')}
+  }
+  if(marked('fullName')){
+    const name=marked('fullName');const nodes=editableTextNodes(editor);
+    const after=nodes.filter(node=>!!(name.compareDocumentPosition(node)&Node.DOCUMENT_POSITION_FOLLOWING));
+    const details=after.map(node=>({node,value:node.textContent.trim()})).filter(item=>item.value&&!/@|\d{3}|https?:|www\.|linkedin|^\s*[·|,-]\s*$/i.test(item.value)&&item.value.length<=80).slice(0,2);
+    if(!marked('jobTitle')&&details[0]){
+      const {node,value}=details[0];const separator=value.match(/\s+[·|]\s+/);
+      if(separator&&!marked('company')){
+        const at=node.textContent.indexOf(value),split=at+separator.index;
+        const companyStart=split+separator[0].length;
+        markText(node,companyStart,at+value.length,'company');
+        markText(node,at,split,'jobTitle');
+      }else markText(node,node.textContent.indexOf(value),node.textContent.indexOf(value)+value.length,'jobTitle');
+    }
+    if(!marked('company')&&details[1]){const {node,value}=details[1];markText(node,node.textContent.indexOf(value),node.textContent.indexOf(value)+value.length,'company')}
+  }
+  if(!marked('website')){
+    const anchor=Array.from(editor.querySelectorAll('a[href^="http"]')).find(link=>!/(linkedin|facebook|instagram|x\.com|twitter)\.com/i.test(link.href)&&/^(?:https?:\/\/)?(?:www\.)?[\w.-]+\.[a-z]{2,}/i.test(link.textContent.trim()));
+    if(anchor){const node=editableTextNodes(anchor)[0];if(node){const value=node.textContent.trim();markText(node,node.textContent.indexOf(value),node.textContent.indexOf(value)+value.length,'website')}}
+  }
+  state.pastedHtml=editor.innerHTML;save();render();renderPasteFields();
+}
+function updateMarkedLink(field,value,marker){
+  const anchor=marker.closest('a');if(!anchor)return;
+  if(field==='email')anchor.setAttribute('href',value.trim()?'mailto:'+value.trim():'');
+  if(field==='phone')anchor.setAttribute('href',value.trim()?'tel:'+value.replace(/[^+\d]/g,''):'');
+  if(field==='website'||field==='linkedin'){const url=safeHttpUrl(value);anchor.setAttribute('href',url||'')}
+}
+function renderPasteFields(){
+  const editor=el('pasteEditor'),panel=el('personalizePanel'),list=el('personalizeFields');
+  panel.hidden=!editor.textContent.trim();list.replaceChildren();
+  for(const field of FIELD_IDS){const marker=marked(field);if(!marker)continue;
+    const label=document.createElement('label');label.className='personalize-field';
+    const title=document.createElement('span');title.textContent=PASTE_LABELS[field];
+    const input=document.createElement('input');input.value=marker.textContent;input.setAttribute('aria-label',`Replace ${PASTE_LABELS[field]}`);
+    input.addEventListener('input',()=>{const target=marked(field);if(!target)return;target.textContent=input.value;updateMarkedLink(field,input.value,target);state.pastedHtml=editor.innerHTML;save();render()});
+    label.append(title,input);list.appendChild(label);
+  }
+  if(!list.children.length){const note=document.createElement('p');note.className='personalize-empty';note.textContent='Select a name or contact detail in the signature above, then assign it below.';list.appendChild(note)}
+}
+function rememberPasteSelection(){
+  const selection=window.getSelection(),editor=el('pasteEditor');
+  if(selection.rangeCount&&!selection.isCollapsed&&editor.contains(selection.getRangeAt(0).commonAncestorContainer))selectedPasteRange=selection.getRangeAt(0).cloneRange();
+}
+function assignSelectedDetail(){
+  const range=selectedPasteRange,field=el('assignField').value,editor=el('pasteEditor');
+  if(!range||range.collapsed||!range.toString().trim()||!editor.contains(range.commonAncestorContainer)){notify('Select the exact text in the pasted signature first');return}
+  if(marked(field))marked(field).removeAttribute('data-edit-field');
+  const marker=document.createElement('span');marker.setAttribute('data-edit-field',field);
+  try{range.surroundContents(marker)}catch{marker.appendChild(range.extractContents());range.insertNode(marker)}
+  selectedPasteRange=null;state.pastedHtml=editor.innerHTML;save();render();renderPasteFields();setPasteStatus(`${PASTE_LABELS[field]} is ready to edit below.`, 'success');
 }
 
 function link(href,label,color){return `<a href="${escapeHtml(href)}" style="color:${color};text-decoration:none;">${escapeHtml(label)}</a>`}
@@ -131,7 +220,7 @@ async function pasteFromClipboard(event){
   const safe=sanitizeHtml(documentHtml.body.innerHTML);
   editor.focus();if(savedRange){selection.removeAllRanges();selection.addRange(savedRange)}
   document.execCommand('insertHTML',false,safe);
-  state.pastedHtml=editor.innerHTML;save();render();
+  state.pastedHtml=editor.innerHTML;save();render();selectedPasteRange=null;autoDetectDetails();
   if(missing)setPasteStatus(UPLOAD_ENDPOINT?`${missing} image${missing===1?'':'s'} could not be imported. Upload it below, then use “Uploaded image” to insert it.`:`${missing} image${missing===1?'':'s'} could not be imported. Add a public image URL below, then use “Uploaded image” to insert it.`, 'warning');
   else if(imported)setPasteStatus(`Formatted signature pasted. ${imported} image${imported===1?'':'s'} uploaded and linked.`, 'success');
   else setPasteStatus('Formatted signature pasted. Styling, links, and layout are ready to preview.', 'success');
@@ -140,11 +229,17 @@ function insertAtCursor(html){el('pasteEditor').focus();document.execCommand('in
 function initialize(){
   try{const stored=JSON.parse(localStorage.getItem('signature-studio-state-v1')||'null');if(stored&&typeof stored==='object')state={...DEFAULTS,...stored}}catch{}
   for(const id of FIELD_IDS){el(id).value=state[id]||'';el(id).addEventListener('input',event=>{state[id]=event.target.value;save();render()})}
-  el('pasteEditor').innerHTML=sanitizeHtml(state.pastedHtml||'');
+  el('pasteEditor').innerHTML=sanitizeHtml(state.pastedHtml||'',true);
+  if(el('pasteEditor').textContent.trim())autoDetectDetails();
+  else renderPasteFields();
   if(!UPLOAD_ENDPOINT){el('dropzone').hidden=true;el('uploadAvailability').hidden=false;el('paste-panel').querySelector('.field-hint').textContent='The preview updates as you edit. Add a public image URL below if an image from Outlook cannot be imported.'}
   else if(!['localhost','127.0.0.1'].includes(location.hostname)){el('publicUploadNote').hidden=false;el('uploadSizeNote').textContent=`Up to ${Math.round(MAX_UPLOAD_BYTES/1024)} KB. We’ll give you a direct image URL and HTML tag.`}
   el('pasteEditor').addEventListener('paste',pasteFromClipboard);
-  el('pasteEditor').addEventListener('input',event=>{state.pastedHtml=event.currentTarget.innerHTML;save();render();if(!event.currentTarget.textContent.trim()&&!event.currentTarget.querySelector('img'))setPasteStatus('Ready for a formatted signature from Outlook or another email app.')});
+  el('pasteEditor').addEventListener('input',event=>{state.pastedHtml=event.currentTarget.innerHTML;save();render();renderPasteFields();if(!event.currentTarget.textContent.trim()&&!event.currentTarget.querySelector('img'))setPasteStatus('Ready for a formatted signature from Outlook or another email app.')});
+  el('pasteEditor').addEventListener('mouseup',rememberPasteSelection);
+  el('pasteEditor').addEventListener('keyup',rememberPasteSelection);
+  el('detectDetails').addEventListener('click',autoDetectDetails);
+  el('assignSelection').addEventListener('click',assignSelectedDetail);
   el('tab-generate').addEventListener('click',()=>{state.mode='generate';save();render()});el('tab-paste').addEventListener('click',()=>{state.mode='paste';save();render()});
   document.querySelectorAll('.layout-option').forEach(button=>button.addEventListener('click',()=>{state.layout=button.dataset.layout;save();render()}));
   document.querySelectorAll('.swatch').forEach(button=>button.addEventListener('click',()=>{state.color=button.dataset.color;save();render()}));

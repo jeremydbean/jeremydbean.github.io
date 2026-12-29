@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f6f7fb">
   <title>Signature Studio — Outlook signature builder</title>
   <link rel="stylesheet" href="./styles.css">
-  <script>window.SIGNATURE_STUDIO_UPLOAD_API_URL = ""; window.SIGNATURE_STUDIO_MAX_UPLOAD_BYTES = 524288;</script>
+  <script>window.SIGNATURE_STUDIO_UPLOAD_API_URL = "https://signature-studio-uploads.beanj007.workers.dev/api/upload"; window.SIGNATURE_STUDIO_MAX_UPLOAD_BYTES = 524288;</script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -17,7 +17,7 @@
         <p class="sidebar-label">WORKSPACE</p>
         <nav aria-label="Sections">
           <button class="nav-item active" data-target="editor-section"><span class="nav-icon">▦</span> Create signature</button>
-          <button class="nav-item" data-target="assets-section"><span class="nav-icon">▧</span> Image links</button>
+          <button class="nav-item" data-target="assets-section"><span class="nav-icon">▧</span> Image hosting</button>
           <button class="nav-item" data-target="export-section"><span class="nav-icon">↗</span> Copy &amp; export</button>
         </nav>
       </div>
@@ -39,7 +39,7 @@
 
       <div class="content">
         <section class="intro">
-          <div><span class="eyebrow">EMAIL IDENTITY, MADE SIMPLE</span><h1>Make every sign-off<br><em>feel like you.</em></h1><p>Build a polished signature or paste one you already have. Preview it, add an image link, then copy it into Outlook with formatting intact.</p></div>
+          <div><span class="eyebrow">EMAIL IDENTITY, MADE SIMPLE</span><h1>Make every sign-off<br><em>feel like you.</em></h1><p>Build a polished signature or paste one you already have. Preview it, host an image, then copy it into Outlook with formatting intact.</p></div>
           <div class="intro-art" aria-hidden="true"><div class="art-sheet"><span class="art-line short"></span><span class="art-line"></span><span class="art-line medium"></span><span class="art-divider"></span><span class="art-name">Avery Morgan</span><span class="art-caption">Product designer · Northstar Studio</span></div><div class="art-spark">✳</div></div>
         </section>
 
@@ -73,12 +73,17 @@
                 <div class="paste-toolbar"><button type="button" data-command="bold" title="Bold"><b>B</b></button><button type="button" data-command="italic" title="Italic"><i>I</i></button><button type="button" data-command="underline" title="Underline"><u>U</u></button><span class="toolbar-separator"></span><button type="button" id="addLink">↗ <span>Link</span></button><button type="button" id="insertImage">▧ <span>Uploaded image</span></button></div>
                 <div id="pasteEditor" class="paste-editor" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Paste your existing email signature here…"></div>
                 <p id="pasteStatus" class="paste-status" role="status">Ready for a formatted signature from Outlook or another email app.</p>
+                <div id="personalizePanel" class="personalize-panel" hidden>
+                  <div class="personalize-head"><div><h3>Personalize this signature</h3><p>Change detected details while keeping the original design.</p></div><button id="detectDetails" type="button">Find details</button></div>
+                  <div id="personalizeFields" class="personalize-fields"></div>
+                  <div class="assign-row"><label for="assignField">Missing a detail? Select its text in the signature above.</label><div><select id="assignField" aria-label="Detail to assign"><option value="fullName">Name</option><option value="jobTitle">Job title</option><option value="company">Company</option><option value="email">Email</option><option value="phone">Phone</option><option value="website">Website</option><option value="linkedin">LinkedIn</option></select><button id="assignSelection" type="button">Use selected text</button></div></div>
+                </div>
                 <p class="field-hint">The preview updates as you edit. Clipboard images are hosted when available; otherwise, upload them below.</p>
               </div>
             </section>
 
             <section class="panel" id="assets-section">
-              <div class="section-head"><div><div class="step-line"><span class="step-number">02</span><span class="step-name">OPTIONAL</span></div><h2>Add your image</h2><p>Add a logo or headshot to include in your signature.</p></div><span class="small-pill">HTTPS IMAGE URL</span></div>
+              <div class="section-head"><div><div class="step-line"><span class="step-number">02</span><span class="step-name">OPTIONAL</span></div><h2>Add your image</h2><p>Upload a logo or headshot to include in your signature.</p></div><span class="small-pill">PNG · JPG · GIF · WebP</span></div>
               <input id="imageFile" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
               <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="Upload signature image"><div class="upload-icon">↥</div><strong>Drop your image here, or <span>browse files</span></strong><small id="uploadSizeNote">Up to 5 MB. We’ll give you a direct image URL and HTML tag.</small></div>
               <p id="publicUploadNote" class="upload-availability" hidden>Images uploaded here are public and stored in this site’s GitHub repository.</p>
