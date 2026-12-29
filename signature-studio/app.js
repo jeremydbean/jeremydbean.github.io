@@ -19,7 +19,7 @@ function sanitizeHtml(html, keepMarkers=false){
   const source=new DOMParser().parseFromString(html,'text/html').body;
   const allowed=new Set(['B','STRONG','I','EM','U','S','SPAN','DIV','P','BR','A','IMG','TABLE','TBODY','THEAD','TFOOT','TR','TD','TH','UL','OL','LI','SMALL','SUP','SUB','FONT']);
   const discard=new Set(['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','SVG','FORM','INPUT','BUTTON','META','LINK']);
-  const cssAllowed=new Set(['color','background-color','font-family','font-size','font-weight','font-style','text-decoration','text-align','line-height','vertical-align','padding','padding-top','padding-right','padding-bottom','padding-left','margin','margin-top','margin-right','margin-bottom','margin-left','border','border-top','border-right','border-bottom','border-left','border-collapse','width','height','max-width']);
+  const cssAllowed=new Set(['color','background-color','font-family','font-size','font-weight','font-style','text-decoration','text-align','line-height','vertical-align','padding','padding-top','padding-right','padding-bottom','padding-left','margin','margin-top','margin-right','margin-bottom','margin-left','border','border-top','border-right','border-bottom','border-left','border-color','border-width','border-style','border-top-color','border-top-width','border-top-style','border-right-color','border-right-width','border-right-style','border-bottom-color','border-bottom-width','border-bottom-style','border-left-color','border-left-width','border-left-style','border-collapse','border-radius','width','height','max-width']);
   function clean(node){
     if(node.nodeType===Node.TEXT_NODE)return document.createTextNode(node.textContent);
     if(node.nodeType!==Node.ELEMENT_NODE || discard.has(node.tagName))return document.createDocumentFragment();
@@ -119,6 +119,13 @@ function rememberPasteSelection(){
 function assignSelectedDetail(){
   const range=selectedPasteRange,field=el('assignField').value,editor=el('pasteEditor');
   if(!range||range.collapsed||!range.toString().trim()||!editor.contains(range.commonAncestorContainer)){notify('Select the exact text in the pasted signature first');return}
+  const intersecting=Array.from(editor.querySelectorAll('[data-edit-field]')).filter(marker=>range.intersectsNode(marker));
+  const previous=intersecting.find(marker=>marker.textContent.trim()===range.toString().trim());
+  if(intersecting.length&&!previous){notify('Select the whole detected detail to reassign it');return}
+  if(previous){
+    if(marked(field))marked(field).removeAttribute('data-edit-field');
+    previous.setAttribute('data-edit-field',field);selectedPasteRange=null;state.pastedHtml=editor.innerHTML;save();render();renderPasteFields();setPasteStatus(`${PASTE_LABELS[field]} is ready to edit below.`, 'success');return;
+  }
   if(marked(field))marked(field).removeAttribute('data-edit-field');
   const marker=document.createElement('span');marker.setAttribute('data-edit-field',field);
   try{range.surroundContents(marker)}catch{marker.appendChild(range.extractContents());range.insertNode(marker)}
@@ -238,6 +245,7 @@ function initialize(){
   el('pasteEditor').addEventListener('input',event=>{state.pastedHtml=event.currentTarget.innerHTML;save();render();renderPasteFields();if(!event.currentTarget.textContent.trim()&&!event.currentTarget.querySelector('img'))setPasteStatus('Ready for a formatted signature from Outlook or another email app.')});
   el('pasteEditor').addEventListener('mouseup',rememberPasteSelection);
   el('pasteEditor').addEventListener('keyup',rememberPasteSelection);
+  document.addEventListener('selectionchange',rememberPasteSelection);
   el('detectDetails').addEventListener('click',autoDetectDetails);
   el('assignSelection').addEventListener('click',assignSelectedDetail);
   el('tab-generate').addEventListener('click',()=>{state.mode='generate';save();render()});el('tab-paste').addEventListener('click',()=>{state.mode='paste';save();render()});
