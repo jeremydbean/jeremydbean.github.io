@@ -1,6 +1,8 @@
 const DEFAULTS = {mode:'generate',layout:'classic',color:'#4154c9',fullName:'Avery Morgan',jobTitle:'Product Designer',company:'Northstar Studio',email:'avery@northstar.studio',phone:'+1 (555) 014-2080',website:'northstar.studio',linkedin:'',pastedHtml:'',image:null};
 const FIELD_IDS = ['fullName','jobTitle','company','email','phone','website','linkedin'];
-const PASTE_LABELS = {fullName:'Name',jobTitle:'Job title',company:'Company',email:'Email',phone:'Phone',website:'Website',linkedin:'LinkedIn'};
+const PASTE_LABELS = {fullName:'Name',firstName:'First name',lastName:'Last name',jobTitle:'Job title',company:'Company',email:'Email',phone:'Phone',website:'Website',address:'Address',linkedin:'LinkedIn'};
+const PHONE_LABELS = {office:'Office phone',cell:'Cell phone',mobile:'Mobile phone',fax:'Fax',direct:'Direct phone',work:'Work phone',home:'Home phone'};
+function isPasteField(field){return field in PASTE_LABELS || /^(?:phone|email|extension)-[1-9]\d*$/.test(field)}
 const UPLOAD_ENDPOINT = window.SIGNATURE_STUDIO_UPLOAD_API_URL !== undefined ? window.SIGNATURE_STUDIO_UPLOAD_API_URL : (['localhost','127.0.0.1'].includes(location.hostname)?'/api/upload':'');
 const MAX_UPLOAD_BYTES = window.SIGNATURE_STUDIO_MAX_UPLOAD_BYTES || 5*1024*1024;
 let state = {...DEFAULTS};
@@ -25,7 +27,7 @@ function sanitizeHtml(html, keepMarkers=false){
     if(node.nodeType!==Node.ELEMENT_NODE || discard.has(node.tagName))return document.createDocumentFragment();
     const output=allowed.has(node.tagName)?document.createElement(node.tagName==='FONT'?'span':node.tagName.toLowerCase()):document.createDocumentFragment();
     if(output.nodeType===Node.ELEMENT_NODE){
-      if(keepMarkers&&node.tagName==='SPAN'&&FIELD_IDS.includes(node.getAttribute('data-edit-field')))output.setAttribute('data-edit-field',node.getAttribute('data-edit-field'));
+      if(keepMarkers&&node.tagName==='SPAN'&&isPasteField(node.getAttribute('data-edit-field'))){output.setAttribute('data-edit-field',node.getAttribute('data-edit-field'));const label=node.getAttribute('data-edit-label');if(label&&label.toLowerCase() in PHONE_LABELS)output.setAttribute('data-edit-label',label.toLowerCase())}
       if(node.tagName==='A'){const href=safeExistingUrl(node.getAttribute('href'));if(href){output.setAttribute('href',href);output.setAttribute('target','_blank');output.setAttribute('rel','noopener noreferrer')}}
       if(node.tagName==='IMG'){const src=safeExistingUrl(node.getAttribute('src'));if(!src.startsWith('http'))return document.createDocumentFragment();output.setAttribute('src',src);output.setAttribute('alt',node.getAttribute('alt')||'Signature image');for(const dimension of ['width','height']){const value=parseInt(node.getAttribute(dimension),10);if(value>0&&value<=600)output.setAttribute(dimension,String(value))}}
       if(node.tagName==='FONT'){const color=node.getAttribute('color');if(color&&CSS.supports('color',color))output.style.color=color;const face=node.getAttribute('face');if(face&&/^[\w\s,'"-]{1,80}$/.test(face))output.style.fontFamily=face;const sizes=[0,10,13,16,18,24,32,48];const size=parseInt(node.getAttribute('size'),10);if(size>=1&&size<=7)output.style.fontSize=sizes[size]+'px'}
@@ -45,68 +47,108 @@ function editableTextNodes(root){
   while((node=walker.nextNode()))if(node.textContent.trim()&&!node.parentElement.closest('[data-edit-field]'))nodes.push(node);
   return nodes;
 }
-function markText(node,start,end,field){
+function markText(node,start,end,field,label=''){
   if(!node||start<0||end<=start||end>node.textContent.length)return false;
   node.splitText(end);
   const match=node.splitText(start);
   const marker=document.createElement('span');marker.setAttribute('data-edit-field',field);
+  if(label&&label in PHONE_LABELS)marker.setAttribute('data-edit-label',label);
   match.parentNode.replaceChild(marker,match);marker.appendChild(match);
   return true;
 }
 function marked(field){return el('pasteEditor').querySelector(`[data-edit-field="${field}"]`)}
+function nextDynamicField(base){let index=1;while(marked(`${base}-${index}`))index++;return `${base}-${index}`}
 function markPattern(field,pattern,predicate=()=>true){
   if(marked(field))return false;
   for(const node of editableTextNodes(el('pasteEditor'))){const match=pattern.exec(node.textContent);if(match&&predicate(match[0],node))return markText(node,match.index,match.index+match[0].length,field)}
   return false;
 }
+function phoneLabel(node,start){
+  const walker=document.createTreeWalker(el('pasteEditor'),NodeFilter.SHOW_TEXT);
+  const previous=[];let current;
+  while((current=walker.nextNode())&&current!==node){if(current.textContent.trim())previous.push(current.textContent)}
+  const context=(previous.slice(-4).join(' ')+ ' ' +node.textContent.slice(0,start)).slice(-90);
+  return context.match(/(?:^|[\s|·])(office|cell|mobile|fax|direct|work|home)\s*:\s*$/i)?.[1].toLowerCase()||'';
+}
+function extensionLabel(node){
+  const phones=Array.from(el('pasteEditor').querySelectorAll('[data-edit-field^="phone-"]')).filter(marker=>!!(marker.compareDocumentPosition(node)&Node.DOCUMENT_POSITION_FOLLOWING));
+  return phones.at(-1)?.getAttribute('data-edit-label')||'';
+}
+function markAllMatches(base,pattern,labeler=()=>'',validator=()=>true){
+  const matches=[];
+  for(const node of editableTextNodes(el('pasteEditor'))){
+    for(const match of node.textContent.matchAll(pattern))if(validator(match[0],node,match.index))matches.push({node,start:match.index,end:match.index+match[0].length,label:labeler(node,match.index)});
+  }
+  let index=1;while(marked(`${base}-${index}`))index++;
+  for(const match of matches)match.field=`${base}-${index++}`;
+  for(const match of matches.reverse())markText(match.node,match.start,match.end,match.field,match.label);
+}
+function looksLikePerson(value){
+  return /^[\p{L}][\p{L}'’.-]*(?:\s+[\p{L}][\p{L}'’.-]*){0,3}$/u.test(value)&&
+    !/^(best|regards|sincerely|thanks|thank|hello|hi|office|cell|mobile|fax|direct|work|home|phone|email|website|address)$/i.test(value)&&
+    !/\b(?:designer|manager|director|engineer|advisor|consultant|president|owner|founder|officer|specialist|coordinator|administrator|sales|marketing|support|technician|developer|executive|studio|labs|works|group|corp|inc|llc|ltd)\b/i.test(value);
+}
+function looksLikeDetail(value){return !!value&&value.length<=80&&!/[:@\d]|https?:|www\.|\.[a-z]{2,}|^\s*[·|,-]\s*$/i.test(value)}
+function looksLikeTitle(value){return /\b(?:designer|manager|director|engineer|analyst|advisor|consultant|president|owner|founder|chief|officer|specialist|coordinator|administrator|sales|marketing|support|technician|developer|executive|lead|associate|assistant)\b/i.test(value)}
+function looksLikeCompany(value){return /\b(?:studio|labs|works|healthcare|systems|group|corp|company|agency|solutions|inc|llc|ltd)\b/i.test(value)}
+function beforeContact(node,contact){return !contact||!!(node.compareDocumentPosition(contact)&Node.DOCUMENT_POSITION_FOLLOWING)}
 function autoDetectDetails(){
   const editor=el('pasteEditor');if(!editor.textContent.trim())return;
-  markPattern('email',/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
-  markPattern('phone',/(?:\+?\d[\d().\s-]{5,}\d)/,value=>{const count=value.replace(/\D/g,'').length;return count>=7&&count<=17});
-  if(!marked('fullName')){
-    const candidates=editableTextNodes(editor).slice(0,24).map((node,index)=>{
-      const value=node.textContent.trim().replace(/\s+/g,' ');
-      if(!/^[\p{L}][\p{L}'’.-]*(?:\s+[\p{L}][\p{L}'’.-]*){1,3}$/u.test(value)||/^(best regards|kind regards|thank you|thanks|contact us|phone number|email address)$/i.test(value))return null;
-      const parent=node.parentElement;const bold=!!parent.closest('b,strong')||/bold|[6-9]00/.test(parent.closest('[style*="font-weight"]')?.style.fontWeight||'');
-      const size=parseFloat(parent.closest('[style*="font-size"]')?.style.fontSize||'0');
-      return {node,value,score:(bold?4:0)+(size>=14?2:0)-index*.2};
-    }).filter(Boolean).sort((a,b)=>b.score-a.score);
-    if(candidates[0]){const {node,value}=candidates[0];const start=node.textContent.indexOf(value);markText(node,start,start+value.length,'fullName')}
-  }
-  if(marked('fullName')){
-    const name=marked('fullName');const nodes=editableTextNodes(editor);
-    const after=nodes.filter(node=>!!(name.compareDocumentPosition(node)&Node.DOCUMENT_POSITION_FOLLOWING));
-    const details=after.map(node=>({node,value:node.textContent.trim()})).filter(item=>item.value&&!/@|\d{3}|https?:|www\.|linkedin|^\s*[·|,-]\s*$/i.test(item.value)&&item.value.length<=80).slice(0,2);
-    if(!marked('jobTitle')&&details[0]){
-      const {node,value}=details[0];const separator=value.match(/\s+[·|]\s+/);
-      if(separator&&!marked('company')){
-        const at=node.textContent.indexOf(value),split=at+separator.index;
-        const companyStart=split+separator[0].length;
-        markText(node,companyStart,at+value.length,'company');
-        markText(node,at,split,'jobTitle');
-      }else markText(node,node.textContent.indexOf(value),node.textContent.indexOf(value)+value.length,'jobTitle');
-    }
-    if(!marked('company')&&details[1]){const {node,value}=details[1];markText(node,node.textContent.indexOf(value),node.textContent.indexOf(value)+value.length,'company')}
+  markAllMatches('email',/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi);
+  markAllMatches('phone',/(?:\+?1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}(?:\s*(?:x|ext(?:ension)?\.?)\s*[:.#]?\s*\d{1,6})?/gi,phoneLabel);
+  markAllMatches('extension',/\b(?:x|ext(?:ension)?\.?)\s*[:.#]?\s*\d{1,6}\b/gi,extensionLabel);
+  if(!marked('address'))for(const node of editableTextNodes(editor)){
+    const value=node.textContent.trim();
+    if(/^\d{1,6}\s+.+,\s*(?:[\p{L} .-]+,\s*)?[A-Z]{2}\s+\d{5}(?:-\d{4})?$/iu.test(value)){markText(node,node.textContent.indexOf(value),node.textContent.indexOf(value)+value.length,'address');break}
   }
   if(!marked('website')){
-    const anchor=Array.from(editor.querySelectorAll('a[href^="http"]')).find(link=>!/(linkedin|facebook|instagram|x\.com|twitter)\.com/i.test(link.href)&&/^(?:https?:\/\/)?(?:www\.)?[\w.-]+\.[a-z]{2,}/i.test(link.textContent.trim()));
-    if(anchor){const node=editableTextNodes(anchor)[0];if(node){const value=node.textContent.trim();markText(node,node.textContent.indexOf(value),node.textContent.indexOf(value)+value.length,'website')}}
+    markPattern('website',/\b(?:https?:\/\/)?(?:www\.)?[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(?:\/[^\s<>]*)?/i,(value,node)=>!/(linkedin|facebook|instagram|x\.com|twitter)\.com/i.test(value)&&node.textContent[node.textContent.indexOf(value)-1]!=='@');
+  }
+  if(!marked('fullName')&&!marked('firstName')){
+    const contact=editor.querySelector('[data-edit-field^="phone"],[data-edit-field^="email"],[data-edit-field="website"],[data-edit-field="address"]');
+    const candidates=editableTextNodes(editor).filter(node=>beforeContact(node,contact)).slice(0,12).map(node=>({node,value:node.textContent.trim().replace(/\s+/g,' ')})).filter(item=>looksLikePerson(item.value));
+    const first=candidates[0],second=candidates[1];
+    if(first&&second&&/^\S+$/.test(first.value)&&/^\S+$/.test(second.value)){
+      markText(second.node,second.node.textContent.indexOf(second.value),second.node.textContent.indexOf(second.value)+second.value.length,'lastName');
+      markText(first.node,first.node.textContent.indexOf(first.value),first.node.textContent.indexOf(first.value)+first.value.length,'firstName');
+    }else if(first)markText(first.node,first.node.textContent.indexOf(first.value),first.node.textContent.indexOf(first.value)+first.value.length,'fullName');
+  }
+  const name=marked('lastName')||marked('fullName');
+  if(name){
+    const contact=editor.querySelector('[data-edit-field^="phone"],[data-edit-field^="email"],[data-edit-field="website"],[data-edit-field="address"]');
+    const details=editableTextNodes(editor).filter(node=>!!(name.compareDocumentPosition(node)&Node.DOCUMENT_POSITION_FOLLOWING)&&beforeContact(node,contact)).map(node=>({node,value:node.textContent.trim()})).filter(item=>looksLikeDetail(item.value)).slice(0,3);
+    const first=details[0],second=details[1];
+    if(first&&!marked('jobTitle')&&!marked('company')){
+      const separator=first.value.match(/\s+[·|]\s+/);
+      if(separator){const at=first.node.textContent.indexOf(first.value),split=at+separator.index,companyStart=split+separator[0].length;markText(first.node,companyStart,at+first.value.length,'company');markText(first.node,at,split,'jobTitle')}
+      else if(looksLikeTitle(first.value)){const at=first.node.textContent.indexOf(first.value);markText(first.node,at,at+first.value.length,'jobTitle')}
+      else if(looksLikeCompany(first.value)){const at=first.node.textContent.indexOf(first.value);markText(first.node,at,at+first.value.length,'company')}
+    }
+    if(second&&!marked('company')&&looksLikeCompany(second.value)){const at=second.node.textContent.indexOf(second.value);markText(second.node,at,at+second.value.length,'company')}
   }
   state.pastedHtml=editor.innerHTML;save();render();renderPasteFields();
 }
 function updateMarkedLink(field,value,marker){
   const anchor=marker.closest('a');if(!anchor)return;
-  if(field==='email')anchor.setAttribute('href',value.trim()?'mailto:'+value.trim():'');
-  if(field==='phone')anchor.setAttribute('href',value.trim()?'tel:'+value.replace(/[^+\d]/g,''):'');
+  if(field==='email'||field.startsWith('email-'))anchor.setAttribute('href',value.trim()?'mailto:'+value.trim():'');
+  if(field==='phone'||field.startsWith('phone-')){const extension=anchor.querySelector('[data-edit-field^="extension-"]')?.textContent||'';const parts=(value+' '+extension).trim().match(/^(.*?)(?:\s*(?:x|ext(?:ension)?\.?)\s*[:.#]?\s*(\d{1,6}))?$/i);const number=(parts?.[1]||'').replace(/[^+\d]/g,'');anchor.setAttribute('href',number?'tel:'+number+(parts?.[2]?`;ext=${parts[2]}`:''):'')}
+  if(field.startsWith('extension-')){const phone=anchor.querySelector('[data-edit-field^="phone-"],[data-edit-field="phone"]');if(phone)updateMarkedLink(phone.getAttribute('data-edit-field'),phone.textContent,phone)}
   if(field==='website'||field==='linkedin'){const url=safeHttpUrl(value);anchor.setAttribute('href',url||'')}
+}
+function pasteFieldLabel(field,marker){
+  if(field.startsWith('phone-')){const type=marker.getAttribute('data-edit-label');return PHONE_LABELS[type]||`Phone ${field.split('-')[1]}`}
+  if(field.startsWith('extension-')){const type=marker.getAttribute('data-edit-label');return type?`${type[0].toUpperCase()+type.slice(1)} extension`:`Extension ${field.split('-')[1]}`}
+  if(field.startsWith('email-'))return `Email ${field.split('-')[1]}`;
+  return PASTE_LABELS[field]||'Detail';
 }
 function renderPasteFields(){
   const editor=el('pasteEditor'),panel=el('personalizePanel'),list=el('personalizeFields');
   panel.hidden=!editor.textContent.trim();list.replaceChildren();
-  for(const field of FIELD_IDS){const marker=marked(field);if(!marker)continue;
-    const label=document.createElement('label');label.className='personalize-field';
-    const title=document.createElement('span');title.textContent=PASTE_LABELS[field];
-    const input=document.createElement('input');input.value=marker.textContent;input.setAttribute('aria-label',`Replace ${PASTE_LABELS[field]}`);
+  const order=['fullName','firstName','lastName','jobTitle','company','email',...Array.from(editor.querySelectorAll('[data-edit-field^="email-"]')).map(x=>x.getAttribute('data-edit-field')),'phone',...Array.from(editor.querySelectorAll('[data-edit-field^="phone-"],[data-edit-field^="extension-"]')).map(x=>x.getAttribute('data-edit-field')),'website','address','linkedin'];
+  for(const field of [...new Set(order)]){const marker=marked(field);if(!marker)continue;
+    const label=document.createElement('label');label.className='personalize-field'+(field==='address'?' wide':'');
+    const title=document.createElement('span');title.textContent=pasteFieldLabel(field,marker);
+    const input=document.createElement('input');input.value=marker.textContent;input.setAttribute('aria-label',`Replace ${title.textContent}`);
     input.addEventListener('input',()=>{const target=marked(field);if(!target)return;target.textContent=input.value;updateMarkedLink(field,input.value,target);state.pastedHtml=editor.innerHTML;save();render()});
     label.append(title,input);list.appendChild(label);
   }
@@ -117,19 +159,26 @@ function rememberPasteSelection(){
   if(selection.rangeCount&&!selection.isCollapsed&&editor.contains(selection.getRangeAt(0).commonAncestorContainer))selectedPasteRange=selection.getRangeAt(0).cloneRange();
 }
 function assignSelectedDetail(){
-  const range=selectedPasteRange,field=el('assignField').value,editor=el('pasteEditor');
+  const range=selectedPasteRange,requested=el('assignField').value,editor=el('pasteEditor');
   if(!range||range.collapsed||!range.toString().trim()||!editor.contains(range.commonAncestorContainer)){notify('Select the exact text in the pasted signature first');return}
   const intersecting=Array.from(editor.querySelectorAll('[data-edit-field]')).filter(marker=>range.intersectsNode(marker));
   const previous=intersecting.find(marker=>marker.textContent.trim()===range.toString().trim());
   if(intersecting.length&&!previous){notify('Select the whole detected detail to reassign it');return}
+  const field=['phone','email','extension'].includes(requested)?previous?.getAttribute('data-edit-field')?.startsWith(requested)?previous.getAttribute('data-edit-field'):nextDynamicField(requested):requested;
   if(previous){
     if(marked(field))marked(field).removeAttribute('data-edit-field');
-    previous.setAttribute('data-edit-field',field);selectedPasteRange=null;state.pastedHtml=editor.innerHTML;save();render();renderPasteFields();setPasteStatus(`${PASTE_LABELS[field]} is ready to edit below.`, 'success');return;
+    previous.setAttribute('data-edit-field',field);if(field.startsWith('phone-')&&previous.firstChild?.nodeType===Node.TEXT_NODE){const label=phoneLabel(previous.firstChild,0);if(label)previous.setAttribute('data-edit-label',label)}selectedPasteRange=null;state.pastedHtml=editor.innerHTML;save();render();renderPasteFields();setPasteStatus(`${pasteFieldLabel(field,previous)} is ready to edit below.`, 'success');return;
   }
   if(marked(field))marked(field).removeAttribute('data-edit-field');
   const marker=document.createElement('span');marker.setAttribute('data-edit-field',field);
   try{range.surroundContents(marker)}catch{marker.appendChild(range.extractContents());range.insertNode(marker)}
-  selectedPasteRange=null;state.pastedHtml=editor.innerHTML;save();render();renderPasteFields();setPasteStatus(`${PASTE_LABELS[field]} is ready to edit below.`, 'success');
+  if(field.startsWith('phone-')&&marker.firstChild?.nodeType===Node.TEXT_NODE){const label=phoneLabel(marker.firstChild,0);if(label)marker.setAttribute('data-edit-label',label)}
+  if(field.startsWith('extension-')){const label=extensionLabel(marker);if(label)marker.setAttribute('data-edit-label',label)}
+  selectedPasteRange=null;state.pastedHtml=editor.innerHTML;save();render();renderPasteFields();setPasteStatus(`${pasteFieldLabel(field,marker)} is ready to edit below.`, 'success');
+}
+function redetectDetails(){
+  for(const marker of el('pasteEditor').querySelectorAll('[data-edit-field]')){marker.removeAttribute('data-edit-field');marker.removeAttribute('data-edit-label')}
+  autoDetectDetails();
 }
 
 function link(href,label,color){return `<a href="${escapeHtml(href)}" style="color:${color};text-decoration:none;">${escapeHtml(label)}</a>`}
@@ -246,7 +295,7 @@ function initialize(){
   el('pasteEditor').addEventListener('mouseup',rememberPasteSelection);
   el('pasteEditor').addEventListener('keyup',rememberPasteSelection);
   document.addEventListener('selectionchange',rememberPasteSelection);
-  el('detectDetails').addEventListener('click',autoDetectDetails);
+  el('detectDetails').addEventListener('click',redetectDetails);
   el('assignSelection').addEventListener('click',assignSelectedDetail);
   el('tab-generate').addEventListener('click',()=>{state.mode='generate';save();render()});el('tab-paste').addEventListener('click',()=>{state.mode='paste';save();render()});
   document.querySelectorAll('.layout-option').forEach(button=>button.addEventListener('click',()=>{state.layout=button.dataset.layout;save();render()}));
