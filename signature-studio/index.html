@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7fb">
+  <title>Signature Studio — Outlook signature builder</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script>window.SIGNATURE_STUDIO_UPLOAD_API_URL = "";</script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">✳</span><span>Signature<span class="brand-light">Studio</span></span></div>
+      <div class="sidebar-group">
+        <p class="sidebar-label">WORKSPACE</p>
+        <nav aria-label="Sections">
+          <button class="nav-item active" data-target="editor-section"><span class="nav-icon">▦</span> Create signature</button>
+          <button class="nav-item" data-target="assets-section"><span class="nav-icon">▧</span> Image links</button>
+          <button class="nav-item" data-target="export-section"><span class="nav-icon">↗</span> Copy &amp; export</button>
+        </nav>
+      </div>
+      <div class="sidebar-foot">
+        <div class="help-card">
+          <span class="help-icon">✦</span>
+          <strong>Made for Outlook</strong>
+          <p>Clean table-based HTML and a rich-text copy button help your signature keep its shape.</p>
+        </div>
+        <span class="side-note">A browser-based signature tool</span>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="breadcrumb">Workspace <span>/</span> Signature builder</div>
+        <div class="topbar-right"><span class="status-dot"></span> Saved in this browser <span class="avatar">AM</span></div>
+      </header>
+
+      <div class="content">
+        <section class="intro">
+          <div><span class="eyebrow">EMAIL IDENTITY, MADE SIMPLE</span><h1>Make every sign-off<br><em>feel like you.</em></h1><p>Build a polished signature or paste one you already have. Preview it, add an image link, then copy it into Outlook with formatting intact.</p></div>
+          <div class="intro-art" aria-hidden="true"><div class="art-sheet"><span class="art-line short"></span><span class="art-line"></span><span class="art-line medium"></span><span class="art-divider"></span><span class="art-name">Avery Morgan</span><span class="art-caption">Product designer · Northstar Studio</span></div><div class="art-spark">✳</div></div>
+        </section>
+
+        <div class="workspace-grid">
+          <div class="work-column">
+            <section class="panel" id="editor-section">
+              <div class="section-head"><div><div class="step-line"><span class="step-number">01</span><span class="step-name">CREATE</span></div><h2>Your signature</h2><p>Start with a few details, or bring an existing design.</p></div></div>
+              <div class="mode-tabs" role="tablist" aria-label="Signature source">
+                <button id="tab-generate" class="mode-tab active" role="tab" aria-selected="true" aria-controls="generate-panel">✦ &nbsp; Generate a signature</button>
+                <button id="tab-paste" class="mode-tab" role="tab" aria-selected="false" aria-controls="paste-panel">▤ &nbsp; Paste from Outlook</button>
+              </div>
+              <div id="generate-panel" role="tabpanel" aria-labelledby="tab-generate">
+                <div class="field-grid">
+                  <label class="field full"><span>Full name <b>*</b></span><input id="fullName" autocomplete="name" value="Avery Morgan" placeholder="e.g. Avery Morgan"></label>
+                  <label class="field"><span>Job title</span><input id="jobTitle" value="Product Designer" placeholder="e.g. Product Designer"></label>
+                  <label class="field"><span>Company</span><input id="company" value="Northstar Studio" placeholder="e.g. Northstar Studio"></label>
+                  <label class="field"><span>Email address</span><input id="email" type="email" value="avery@northstar.studio" placeholder="you@company.com"></label>
+                  <label class="field"><span>Phone number</span><input id="phone" type="tel" value="+1 (555) 014-2080" placeholder="+1 (555) 000-0000"></label>
+                  <label class="field"><span>Website</span><input id="website" value="northstar.studio" placeholder="company.com"></label>
+                  <label class="field"><span>LinkedIn URL</span><input id="linkedin" placeholder="linkedin.com/in/you"></label>
+                </div>
+                <div class="subsection"><div><h3>Choose a layout</h3><p>A little structure goes a long way.</p></div><div class="layout-options" role="radiogroup" aria-label="Signature layout">
+                  <button class="layout-option selected" data-layout="classic" role="radio" aria-checked="true"><span class="layout-thumb classic-thumb"><i></i><i></i><i></i></span><strong>Classic</strong><small>Timeless &amp; clear</small></button>
+                  <button class="layout-option" data-layout="modern" role="radio" aria-checked="false"><span class="layout-thumb modern-thumb"><i></i><i></i><i></i></span><strong>Modern</strong><small>Bold &amp; balanced</small></button>
+                  <button class="layout-option" data-layout="compact" role="radio" aria-checked="false"><span class="layout-thumb compact-thumb"><i></i><i></i><i></i></span><strong>Compact</strong><small>Small &amp; tidy</small></button>
+                </div></div>
+                <div class="color-row"><div><h3>Accent color</h3><p>Pick a color that fits your brand.</p></div><div class="swatches" role="radiogroup" aria-label="Accent color"><button class="swatch selected" data-color="#4154c9" style="--swatch:#4154c9" aria-label="Indigo" role="radio" aria-checked="true"></button><button class="swatch" data-color="#0b7f7a" style="--swatch:#0b7f7a" aria-label="Teal" role="radio" aria-checked="false"></button><button class="swatch" data-color="#b4653c" style="--swatch:#b4653c" aria-label="Terracotta" role="radio" aria-checked="false"></button><button class="swatch" data-color="#29384d" style="--swatch:#29384d" aria-label="Slate" role="radio" aria-checked="false"></button><label class="custom-color" title="Custom color"><input id="customColor" type="color" value="#4154c9" aria-label="Custom accent color"><span>+</span></label></div></div>
+              </div>
+              <div id="paste-panel" role="tabpanel" aria-labelledby="tab-paste" hidden>
+                <div class="paste-guide"><span>✦</span><div><strong>Copy your existing signature, then paste it here</strong><p>In Outlook, select the signature in a message or the signature editor and copy it. Paste below with ⌘V or Ctrl+V. We’ll keep its text styling, links, and table layout.</p></div></div>
+                <div class="paste-toolbar"><button type="button" data-command="bold" title="Bold"><b>B</b></button><button type="button" data-command="italic" title="Italic"><i>I</i></button><button type="button" data-command="underline" title="Underline"><u>U</u></button><span class="toolbar-separator"></span><button type="button" id="addLink">↗ <span>Link</span></button><button type="button" id="insertImage">▧ <span>Uploaded image</span></button></div>
+                <div id="pasteEditor" class="paste-editor" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Paste your existing email signature here…"></div>
+                <p id="pasteStatus" class="paste-status" role="status">Ready for a formatted signature from Outlook or another email app.</p>
+                <p class="field-hint">The preview updates as you edit. Clipboard images are hosted when available; otherwise, upload them below.</p>
+              </div>
+            </section>
+
+            <section class="panel" id="assets-section">
+              <div class="section-head"><div><div class="step-line"><span class="step-number">02</span><span class="step-name">OPTIONAL</span></div><h2>Add your image</h2><p>Add a logo or headshot to include in your signature.</p></div><span class="small-pill">HTTPS IMAGE URL</span></div>
+              <input id="imageFile" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+              <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="Upload signature image"><div class="upload-icon">↥</div><strong>Drop your image here, or <span>browse files</span></strong><small>Up to 5 MB. We’ll give you a direct image URL and HTML tag.</small></div>
+              <p id="uploadAvailability" class="upload-availability" hidden>Direct image uploads need a connected storage service. You can use an existing public HTTPS image URL below.</p>
+              <div class="url-entry"><label for="hostedImageInput">Or use a public image URL</label><div><input id="hostedImageInput" type="url" inputmode="url" placeholder="https://example.com/logo.png"><button id="useImageUrl" type="button">Use image</button></div></div>
+              <div id="uploadedAsset" class="uploaded-asset" hidden><img id="assetThumb" alt="Uploaded signature image"><div class="asset-details"><strong id="assetName"></strong><span>Hosted image · ready to use</span></div><button id="removeImage" class="icon-button" aria-label="Remove image from signature" title="Remove image from signature">×</button></div>
+              <div id="assetLinks" class="asset-links" hidden><label class="link-field"><span>Direct image URL</span><div><input id="imageUrl" readonly><button class="mini-copy" data-copy="url">Copy</button></div></label><label class="link-field"><span>HTML image tag</span><div><input id="imageTag" readonly><button class="mini-copy" data-copy="tag">Copy</button></div></label><p id="hostingNote" class="hosting-note"></p></div>
+            </section>
+          </div>
+
+          <div class="preview-column">
+            <section class="preview-panel"><div class="preview-top"><div><span class="preview-label">LIVE PREVIEW</span><h2>See how it looks</h2></div><span class="preview-badge"><span></span> Updating live</span></div><div class="email-window"><div class="email-header"><span class="window-dots"><i></i><i></i><i></i></span><span>New message</span><span>— □ ×</span></div><div class="email-fields"><p><span>To</span> taylor@company.com</p><p><span>Subject</span> Great connecting today</p></div><div class="email-body"><p>Hi Taylor,</p><p>It was great speaking with you. Looking forward to what’s next!</p><p>Best,</p><div id="signaturePreview" class="signature-preview"></div></div></div><div class="preview-foot"><span>◉ &nbsp; Outlook-friendly formatting</span><button id="jumpExport">View export options ↗</button></div></section>
+            <section class="tip-panel"><div class="tip-icon">✳</div><div><strong>A small tip for a strong sign-off</strong><p>Keep it short, use one clear image, and make your contact links easy to tap.</p></div></section>
+          </div>
+        </div>
+
+        <section class="panel export-panel" id="export-section"><div class="export-head"><div><div class="step-line"><span class="step-number">03</span><span class="step-name">FINISH</span></div><h2>Ready for your inbox</h2><p>Copy the formatted signature, then paste it into Outlook’s signature editor.</p></div><div class="export-actions"><button id="copySignature" class="primary-button">▣ &nbsp; Copy signature</button><button id="copyHtml" class="secondary-button">&lt;/&gt; &nbsp; Copy HTML</button><button id="downloadHtml" class="secondary-button">↓ &nbsp; Download HTML</button></div></div><details class="html-details"><summary>View HTML source <span>⌄</span></summary><pre id="htmlSource"></pre></details><div class="outlook-note"><span>ⓘ</span><p><strong>Adding it to Outlook:</strong> Open Outlook’s signature settings, create or edit a signature, and paste using your normal paste shortcut. Images need a public HTTPS URL to appear for email recipients.</p></div></section>
+        <footer>Signature Studio <span>·</span> A practical prototype for polished email signatures</footer>
+      </div>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
