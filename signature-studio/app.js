@@ -1,6 +1,7 @@
 const DEFAULTS = {mode:'generate',layout:'classic',color:'#4154c9',fullName:'Avery Morgan',jobTitle:'Product Designer',company:'Northstar Studio',email:'avery@northstar.studio',phone:'+1 (555) 014-2080',website:'northstar.studio',linkedin:'',pastedHtml:'',image:null};
 const FIELD_IDS = ['fullName','jobTitle','company','email','phone','website','linkedin'];
 const UPLOAD_ENDPOINT = window.SIGNATURE_STUDIO_UPLOAD_API_URL !== undefined ? window.SIGNATURE_STUDIO_UPLOAD_API_URL : (['localhost','127.0.0.1'].includes(location.hostname)?'/api/upload':'');
+const MAX_UPLOAD_BYTES = window.SIGNATURE_STUDIO_MAX_UPLOAD_BYTES || 5*1024*1024;
 let state = {...DEFAULTS};
 let toastTimer;
 
@@ -67,6 +68,7 @@ function buildSignatureHtml(){
 function currentHtml(){return state.mode==='generate'?buildSignatureHtml():sanitizeHtml(state.pastedHtml)}
 function render(){
   const html=currentHtml();
+  el('avatarInitials').textContent=state.mode==='generate'?initials():'✦';
   el('signaturePreview').innerHTML=html||'<span style="color:#a3adba;font-size:11px">Your pasted signature will appear here.</span>';
   el('htmlSource').textContent=html||'<!-- Paste a signature to see its HTML here. -->';
   el('generate-panel').hidden=state.mode!=='generate';el('paste-panel').hidden=state.mode!=='paste';
@@ -87,7 +89,7 @@ async function copyRich(){
 async function uploadAsset(file){
   if(!UPLOAD_ENDPOINT)throw new Error('Image uploads need a connected storage service');
   if(!['image/png','image/jpeg','image/gif','image/webp'].includes(file.type))throw new Error('Choose a PNG, JPG, GIF, or WebP image');
-  if(file.size>5*1024*1024)throw new Error('Image must be 5 MB or smaller');
+  if(file.size>MAX_UPLOAD_BYTES)throw new Error(`Image must be ${Math.round(MAX_UPLOAD_BYTES/1024)} KB or smaller`);
   const response=await fetch(UPLOAD_ENDPOINT,{method:'POST',headers:{'Content-Type':file.type,'X-File-Name':encodeURIComponent(file.name)},body:file});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Upload failed');return data.url;
 }
@@ -140,6 +142,7 @@ function initialize(){
   for(const id of FIELD_IDS){el(id).value=state[id]||'';el(id).addEventListener('input',event=>{state[id]=event.target.value;save();render()})}
   el('pasteEditor').innerHTML=sanitizeHtml(state.pastedHtml||'');
   if(!UPLOAD_ENDPOINT){el('dropzone').hidden=true;el('uploadAvailability').hidden=false;el('paste-panel').querySelector('.field-hint').textContent='The preview updates as you edit. Add a public image URL below if an image from Outlook cannot be imported.'}
+  else if(!['localhost','127.0.0.1'].includes(location.hostname)){el('publicUploadNote').hidden=false;el('uploadSizeNote').textContent=`Up to ${Math.round(MAX_UPLOAD_BYTES/1024)} KB. We’ll give you a direct image URL and HTML tag.`}
   el('pasteEditor').addEventListener('paste',pasteFromClipboard);
   el('pasteEditor').addEventListener('input',event=>{state.pastedHtml=event.currentTarget.innerHTML;save();render();if(!event.currentTarget.textContent.trim()&&!event.currentTarget.querySelector('img'))setPasteStatus('Ready for a formatted signature from Outlook or another email app.')});
   el('tab-generate').addEventListener('click',()=>{state.mode='generate';save();render()});el('tab-paste').addEventListener('click',()=>{state.mode='paste';save();render()});
