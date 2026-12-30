@@ -1,4 +1,4 @@
-const DEFAULTS = {mode:'generate',layout:'classic',color:'#4154c9',fullName:'Avery Morgan',jobTitle:'Product Designer',company:'Northstar Studio',email:'avery@northstar.studio',phone:'+1 (555) 014-2080',website:'northstar.studio',linkedin:'',pastedHtml:'',image:null};
+const DEFAULTS = {mode:'generate',layout:'classic',color:'#4154c9',fullName:'Avery Morgan',jobTitle:'Product Designer',company:'Northstar Studio',email:'avery@northstar.studio',phone:'+1 (555) 014-2080',website:'northstar.studio',linkedin:'',pastedHtml:'',image:null,imagePosition:'left'};
 const FIELD_IDS = ['fullName','jobTitle','company','email','phone','website','linkedin'];
 const PASTE_LABELS = {fullName:'Name',firstName:'First name',lastName:'Last name',jobTitle:'Job title',company:'Company',email:'Email',phone:'Phone',website:'Website',address:'Address',linkedin:'LinkedIn'};
 const PHONE_LABELS = {office:'Office phone',cell:'Cell phone',mobile:'Mobile phone',fax:'Fax',direct:'Direct phone',work:'Work phone',home:'Home phone'};
@@ -8,6 +8,8 @@ const MAX_UPLOAD_BYTES = window.SIGNATURE_STUDIO_MAX_UPLOAD_BYTES || 5*1024*1024
 let state = {...DEFAULTS};
 let toastTimer;
 let selectedPasteRange = null;
+let selectedImage = null;
+let draggedImage = null;
 
 function el(id){return document.getElementById(id)}
 function escapeHtml(value){return String(value ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -181,6 +183,49 @@ function redetectDetails(){
   autoDetectDetails();
 }
 
+function selectPastedImage(image){
+  if(selectedImage)selectedImage.classList.remove('selected-image');
+  selectedImage=image&&el('pasteEditor').contains(image)?image:null;
+  const bar=el('imageEditBar');bar.hidden=!selectedImage;
+  if(selectedImage){selectedImage.classList.add('selected-image');el('imageWidth').value=parseInt(selectedImage.getAttribute('width')||selectedImage.style.width,10)||selectedImage.naturalWidth||150}
+}
+function prepareEditorImages(){
+  const images=el('pasteEditor').querySelectorAll('img');
+  for(const image of images){image.draggable=true;image.title='Drag to move image';}
+  el('imageMoveHint').hidden=!images.length;
+  if(selectedImage&&!el('pasteEditor').contains(selectedImage))selectPastedImage(null);
+}
+function syncPastedEditor(){
+  prepareEditorImages();state.pastedHtml=el('pasteEditor').innerHTML;save();render();renderPasteFields();
+}
+function imageDropRange(event){
+  const editor=el('pasteEditor'),targetImage=event.target instanceof Element?event.target.closest('img'):null;
+  if(targetImage&&editor.contains(targetImage)){
+    if(targetImage===draggedImage)return null;
+    const range=document.createRange(),rect=targetImage.getBoundingClientRect();
+    range.selectNode(targetImage);range.collapse(event.clientX<rect.left+rect.width/2);return range;
+  }
+  let range=document.caretRangeFromPoint?.(event.clientX,event.clientY);
+  if(!range&&document.caretPositionFromPoint){const position=document.caretPositionFromPoint(event.clientX,event.clientY);if(position){range=document.createRange();range.setStart(position.offsetNode,position.offset);range.collapse(true)}}
+  if(!range||!editor.contains(range.startContainer))return null;
+  if(range.startContainer.nodeType===Node.ELEMENT_NODE&&['TABLE','TBODY','THEAD','TFOOT','TR'].includes(range.startContainer.tagName))return null;
+  return range;
+}
+function moveDraggedImage(event){
+  const editor=el('pasteEditor'),image=draggedImage;if(!image||!editor.contains(image))return;
+  const range=imageDropRange(event);if(!range){setPasteStatus('Drop the image between text or inside a table cell.','warning');return}
+  const link=image.parentElement?.tagName==='A'&&image.parentElement.querySelectorAll('img').length===1&&!image.parentElement.textContent.trim()?image.parentElement:null;
+  const moving=link||image;
+  const sourceCell=moving.closest('td,th');
+  if(moving.contains(range.startContainer))return;
+  if(link){const element=range.startContainer.nodeType===Node.ELEMENT_NODE?range.startContainer:range.startContainer.parentElement;const destinationLink=element.closest('a');if(destinationLink&&destinationLink!==link){const rect=destinationLink.getBoundingClientRect();range.selectNode(destinationLink);range.collapse(event.clientX<rect.left+rect.width/2)}}
+  const placeholder=document.createComment('image destination');range.insertNode(placeholder);placeholder.replaceWith(moving);
+  const destinationCell=moving.closest('td,th');
+  if(sourceCell&&sourceCell!==destinationCell&&!sourceCell.textContent.trim()&&!sourceCell.querySelector('img,table'))sourceCell.remove();
+  selectPastedImage(image);syncPastedEditor();setPasteStatus('Image moved. The preview and copied signature are updated.','success');
+}
+function clearImageDrag(){if(draggedImage)draggedImage.classList.remove('dragging-image');draggedImage=null;el('pasteEditor').classList.remove('image-drop-active')}
+
 function link(href,label,color){return `<a href="${escapeHtml(href)}" style="color:${color};text-decoration:none;">${escapeHtml(label)}</a>`}
 function contactHtml(color){
   const parts=[];
@@ -199,16 +244,26 @@ function buildSignatureHtml(){
   const contacts=contactHtml(color);
   const font='Arial,Helvetica,sans-serif';
   const img=imageHtml();
+  const position=img&&['left','right','above'].includes(state.imagePosition)?state.imagePosition:'left';
   if(state.layout==='compact'){
     const inlineContacts=contacts.join(`<span style="color:#a9b0bf;padding:0 7px;">|</span>`);
-    return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-family:${font};font-size:12px;color:#283449;"><tbody><tr>${img?`<td style="padding:0 11px 0 0;vertical-align:top;">${img}</td>`:''}<td style="vertical-align:top;"><div style="font-size:14px;font-weight:bold;color:#253047;line-height:20px;">${name}${role?` <span style="font-weight:normal;color:#aeb6c3;">·</span> <span style="font-size:12px;font-weight:normal;color:#5d687c;">${role}</span>`:''}</div>${inlineContacts?`<div style="padding-top:5px;font-size:11px;line-height:18px;">${inlineContacts}</div>`:''}</td></tr></tbody></table>`;
+    const textCell=`<td style="vertical-align:top;"><div style="font-size:14px;font-weight:bold;color:#253047;line-height:20px;">${name}${role?` <span style="font-weight:normal;color:#aeb6c3;">·</span> <span style="font-size:12px;font-weight:normal;color:#5d687c;">${role}</span>`:''}</div>${inlineContacts?`<div style="padding-top:5px;font-size:11px;line-height:18px;">${inlineContacts}</div>`:''}</td>`;
+    const imageCell=img?`<td style="padding:0 ${position==='left'?'11px 0 0':'0 0 11px'};vertical-align:top;">${img}</td>`:'';
+    const rows=position==='above'?`<tr><td style="padding-bottom:8px;">${img}</td></tr><tr>${textCell}</tr>`:`<tr>${position==='left'?imageCell:''}${textCell}${position==='right'?imageCell:''}</tr>`;
+    return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-family:${font};font-size:12px;color:#283449;"><tbody>${rows}</tbody></table>`;
   }
   const contactRows=contacts.map(item=>`<div style="padding-top:4px;font-size:11px;line-height:15px;">${item}</div>`).join('');
   if(state.layout==='modern'){
-    return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-family:${font};color:#283449;"><tbody><tr><td colspan="2" style="border-top:3px solid ${color};padding-top:12px;"></td></tr><tr>${img?`<td style="padding:0 16px 0 0;vertical-align:top;">${img}</td>`:''}<td style="vertical-align:top;"><div style="font-size:18px;line-height:23px;font-weight:bold;color:#253047;">${name}</div>${role?`<div style="font-size:11px;line-height:16px;color:${color};font-weight:bold;padding-top:2px;">${role}</div>`:''}<div style="padding-top:8px;">${contactRows}</div></td></tr></tbody></table>`;
+    const textCell=`<td style="vertical-align:top;"><div style="font-size:18px;line-height:23px;font-weight:bold;color:#253047;">${name}</div>${role?`<div style="font-size:11px;line-height:16px;color:${color};font-weight:bold;padding-top:2px;">${role}</div>`:''}<div style="padding-top:8px;">${contactRows}</div></td>`;
+    const imageCell=img?`<td style="padding:0 ${position==='left'?'16px 0 0':'0 0 16px'};vertical-align:top;">${img}</td>`:'';
+    const rows=position==='above'?`<tr><td colspan="2" style="padding-bottom:9px;">${img}</td></tr><tr>${textCell}</tr>`:`<tr>${position==='left'?imageCell:''}${textCell}${position==='right'?imageCell:''}</tr>`;
+    return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-family:${font};color:#283449;"><tbody><tr><td colspan="2" style="border-top:3px solid ${color};padding-top:12px;"></td></tr>${rows}</tbody></table>`;
   }
   const mark=img||`<div style="width:56px;height:56px;line-height:56px;text-align:center;background:${color};border-radius:6px;color:#fff;font-size:19px;font-weight:bold;">${escapeHtml(initials())}</div>`;
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-family:${font};color:#283449;"><tbody><tr><td style="padding:0 14px 0 0;vertical-align:top;">${mark}</td><td style="padding:0 0 0 14px;border-left:3px solid ${color};vertical-align:top;"><div style="font-size:16px;line-height:21px;font-weight:bold;color:#253047;">${name}</div>${role?`<div style="font-size:11px;line-height:17px;color:#6a7486;padding-top:2px;">${role}</div>`:''}<div style="padding-top:6px;">${contactRows}</div></td></tr></tbody></table>`;
+  const textCell=`<td style="padding:0 0 0 14px;border-left:3px solid ${color};vertical-align:top;"><div style="font-size:16px;line-height:21px;font-weight:bold;color:#253047;">${name}</div>${role?`<div style="font-size:11px;line-height:17px;color:#6a7486;padding-top:2px;">${role}</div>`:''}<div style="padding-top:6px;">${contactRows}</div></td>`;
+  const imageCell=`<td style="padding:0 ${position==='right'?'0 0 14px':'14px 0 0'};vertical-align:top;">${mark}</td>`;
+  const rows=position==='above'?`<tr><td style="padding-bottom:9px;">${img}</td></tr><tr>${textCell}</tr>`:`<tr>${position==='right'?textCell+imageCell:imageCell+textCell}</tr>`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-family:${font};color:#283449;"><tbody>${rows}</tbody></table>`;
 }
 function currentHtml(){return state.mode==='generate'?buildSignatureHtml():sanitizeHtml(state.pastedHtml)}
 function render(){
@@ -222,6 +277,8 @@ function render(){
   document.querySelectorAll('.swatch').forEach(button=>{const selected=button.dataset.color===state.color;button.classList.toggle('selected',selected);button.setAttribute('aria-checked',String(selected))});
   el('customColor').value=state.color;
   const hasImage=!!state.image?.url;el('uploadedAsset').hidden=!hasImage;el('assetLinks').hidden=!hasImage;
+  el('generatedImagePosition').hidden=!hasImage||state.mode!=='generate';
+  document.querySelectorAll('[data-image-position]').forEach(button=>{const selected=button.dataset.imagePosition===state.imagePosition;button.classList.toggle('selected',selected);button.setAttribute('aria-pressed',String(selected))});
   if(hasImage){el('assetThumb').src=state.image.url;el('assetName').textContent=state.image.name;el('imageUrl').value=state.image.url;el('imageTag').value=`<img src="${escapeHtml(state.image.url)}" alt="Signature image" width="150">`;const local=/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(state.image.url);el('hostingNote').textContent=local?'This is a local demo URL. Use a public HTTPS host before emailing this image to others.':'This image URL is ready to embed in your signature.'}
 }
 async function copyText(value){try{await navigator.clipboard.writeText(value);return true}catch{const input=document.createElement('textarea');input.value=value;document.body.append(input);input.select();const ok=document.execCommand('copy');input.remove();return ok}}
@@ -276,22 +333,31 @@ async function pasteFromClipboard(event){
   const safe=sanitizeHtml(documentHtml.body.innerHTML);
   editor.focus();if(savedRange){selection.removeAllRanges();selection.addRange(savedRange)}
   document.execCommand('insertHTML',false,safe);
+  prepareEditorImages();
   state.pastedHtml=editor.innerHTML;save();render();selectedPasteRange=null;autoDetectDetails();
   if(missing)setPasteStatus(UPLOAD_ENDPOINT?`${missing} image${missing===1?'':'s'} could not be imported. Upload it below, then use “Uploaded image” to insert it.`:`${missing} image${missing===1?'':'s'} could not be imported. Add a public image URL below, then use “Uploaded image” to insert it.`, 'warning');
   else if(imported)setPasteStatus(`Formatted signature pasted. ${imported} image${imported===1?'':'s'} uploaded and linked.`, 'success');
   else setPasteStatus('Formatted signature pasted. Styling, links, and layout are ready to preview.', 'success');
 }
-function insertAtCursor(html){el('pasteEditor').focus();document.execCommand('insertHTML',false,html);state.pastedHtml=el('pasteEditor').innerHTML;save();render()}
+function insertAtCursor(html){el('pasteEditor').focus();document.execCommand('insertHTML',false,html);syncPastedEditor()}
 function initialize(){
   try{const stored=JSON.parse(localStorage.getItem('signature-studio-state-v1')||'null');if(stored&&typeof stored==='object')state={...DEFAULTS,...stored}}catch{}
   for(const id of FIELD_IDS){el(id).value=state[id]||'';el(id).addEventListener('input',event=>{state[id]=event.target.value;save();render()})}
   el('pasteEditor').innerHTML=sanitizeHtml(state.pastedHtml||'',true);
+  prepareEditorImages();
   if(el('pasteEditor').textContent.trim())autoDetectDetails();
   else renderPasteFields();
   if(!UPLOAD_ENDPOINT){el('dropzone').hidden=true;el('uploadAvailability').hidden=false;el('paste-panel').querySelector('.field-hint').textContent='The preview updates as you edit. Add a public image URL below if an image from Outlook cannot be imported.'}
   else if(!['localhost','127.0.0.1'].includes(location.hostname)){el('publicUploadNote').hidden=false;el('uploadSizeNote').textContent=`Up to ${Math.round(MAX_UPLOAD_BYTES/1024)} KB. We’ll give you a direct image URL and HTML tag.`}
   el('pasteEditor').addEventListener('paste',pasteFromClipboard);
-  el('pasteEditor').addEventListener('input',event=>{state.pastedHtml=event.currentTarget.innerHTML;save();render();renderPasteFields();if(!event.currentTarget.textContent.trim()&&!event.currentTarget.querySelector('img'))setPasteStatus('Ready for a formatted signature from Outlook or another email app.')});
+  el('pasteEditor').addEventListener('input',event=>{syncPastedEditor();if(!event.currentTarget.textContent.trim()&&!event.currentTarget.querySelector('img'))setPasteStatus('Ready for a formatted signature from Outlook or another email app.')});
+  el('pasteEditor').addEventListener('click',event=>{if(event.target instanceof HTMLImageElement)selectPastedImage(event.target);else if(!el('imageEditBar').contains(event.target))selectPastedImage(null)});
+  el('pasteEditor').addEventListener('dragstart',event=>{if(!(event.target instanceof HTMLImageElement))return;draggedImage=event.target;selectPastedImage(draggedImage);event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain','signature-studio-image');requestAnimationFrame(()=>draggedImage?.classList.add('dragging-image'))});
+  el('pasteEditor').addEventListener('dragover',event=>{if(!draggedImage)return;event.preventDefault();event.dataTransfer.dropEffect='move';el('pasteEditor').classList.add('image-drop-active')});
+  el('pasteEditor').addEventListener('drop',event=>{if(!draggedImage)return;event.preventDefault();moveDraggedImage(event);clearImageDrag()});
+  el('pasteEditor').addEventListener('dragend',clearImageDrag);
+  el('imageWidth').addEventListener('change',event=>{if(!selectedImage||!el('pasteEditor').contains(selectedImage))return;const width=Math.round(Number(event.target.value));if(!Number.isFinite(width))return;const size=Math.min(600,Math.max(24,width));selectedImage.setAttribute('width',String(size));selectedImage.removeAttribute('height');selectedImage.style.width=size+'px';selectedImage.style.maxWidth='100%';selectedImage.style.height='auto';event.target.value=size;syncPastedEditor()});
+  el('removeSelectedImage').addEventListener('click',()=>{if(!selectedImage)return;selectedImage.remove();selectPastedImage(null);syncPastedEditor();setPasteStatus('Image removed from this signature.','success')});
   el('pasteEditor').addEventListener('mouseup',rememberPasteSelection);
   el('pasteEditor').addEventListener('keyup',rememberPasteSelection);
   document.addEventListener('selectionchange',rememberPasteSelection);
@@ -299,6 +365,7 @@ function initialize(){
   el('assignSelection').addEventListener('click',assignSelectedDetail);
   el('tab-generate').addEventListener('click',()=>{state.mode='generate';save();render()});el('tab-paste').addEventListener('click',()=>{state.mode='paste';save();render()});
   document.querySelectorAll('.layout-option').forEach(button=>button.addEventListener('click',()=>{state.layout=button.dataset.layout;save();render()}));
+  document.querySelectorAll('[data-image-position]').forEach(button=>button.addEventListener('click',()=>{state.imagePosition=button.dataset.imagePosition;save();render()}));
   document.querySelectorAll('.swatch').forEach(button=>button.addEventListener('click',()=>{state.color=button.dataset.color;save();render()}));
   el('customColor').addEventListener('input',event=>{state.color=event.target.value;save();render()});
   document.querySelectorAll('.nav-item').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('.nav-item').forEach(item=>item.classList.remove('active'));button.classList.add('active');el(button.dataset.target).scrollIntoView({behavior:'smooth',block:'start'})}));
