@@ -254,7 +254,7 @@ function buildSignatureHtml(){
   }
   const contactRows=contacts.map(item=>`<div style="padding-top:4px;font-size:11px;line-height:15px;">${item}</div>`).join('');
   if(state.layout==='modern'){
-    const textCell=`<td style="vertical-align:top;"><div style="font-size:18px;line-height:23px;font-weight:bold;color:#253047;">${name}</div>${role?`<div style="font-size:11px;line-height:16px;color:${color};font-weight:bold;padding-top:2px;">${role}</div>`:''}<div style="padding-top:8px;">${contactRows}</div></td>`;
+    const textCell=`<td ${position==='above'?'colspan="2" ':''}style="vertical-align:top;"><div style="font-size:18px;line-height:23px;font-weight:bold;color:#253047;">${name}</div>${role?`<div style="font-size:11px;line-height:16px;color:${color};font-weight:bold;padding-top:2px;">${role}</div>`:''}<div style="padding-top:8px;">${contactRows}</div></td>`;
     const imageCell=img?`<td style="padding:0 ${position==='left'?'16px 0 0':'0 0 16px'};vertical-align:top;">${img}</td>`:'';
     const rows=position==='above'?`<tr><td colspan="2" style="padding-bottom:9px;">${img}</td></tr><tr>${textCell}</tr>`:`<tr>${position==='left'?imageCell:''}${textCell}${position==='right'?imageCell:''}</tr>`;
     return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-family:${font};color:#283449;"><tbody><tr><td colspan="2" style="border-top:3px solid ${color};padding-top:12px;"></td></tr>${rows}</tbody></table>`;
